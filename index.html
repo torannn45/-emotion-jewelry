@@ -1,0 +1,871 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AR Emotion Jewelry - Final V11 (感官对话版)</title>
+<style>
+  /* --- CSS 基础样式 --- */
+  body { 
+    margin: 0; 
+    overflow: hidden; 
+    background: #000; 
+    font-family: 'Helvetica Neue', Arial, sans-serif; 
+    touch-action: manipulation;
+    -ms-touch-action: manipulation;
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+  canvas { 
+    display: block; 
+    position: absolute; 
+    top: 0; 
+    left: 0; 
+    z-index: 1; 
+  }
+
+  /* --- 启动屏幕 / HUD / NEXT 按钮 --- */
+  #start-screen {
+    position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+    background: rgba(0,0,0,0.7); z-index: 20000;
+    display: flex; justify-content: center; align-items: center;
+    transition: opacity 0.5s;
+    -webkit-user-drag: none;
+  }
+  #start-btn {
+    padding: 20px 60px; font-size: 24px; font-weight: bold;
+    color: white; background: #FF4081; border: none; border-radius: 50px;
+    cursor: pointer; box-shadow: 0 0 20px rgba(255, 64, 129, 0.6);
+    letter-spacing: 2px; transition: transform 0.2s;
+  }
+  #start-btn:hover { transform: scale(1.1); background: #E91E63; }
+
+  #analysis-hud {
+    position: absolute; top: 15%; left: 50%; transform: translate(-50%, -50%);
+    text-align: center; color: white; z-index: 9999; pointer-events: none;
+    opacity: 0; transition: opacity 0.5s;
+    background: rgba(0, 0, 0, 0.6); padding: 20px; border-radius: 12px;
+    backdrop-filter: blur(8px); 
+    border: 1px solid rgba(255,255,255,0.15);
+    width: 280px;
+  }
+  #main-emotion-title { font-size: 28px; font-weight: bold; margin: 0; text-shadow: 0 0 10px rgba(255,255,255,0.5); }
+  #main-emotion-percent { font-size: 42px; font-weight: 100; margin: 5px 0; color: #fff; }
+  .sub-stats { font-size: 12px; color: #ddd; margin-top: 10px; border-top: 1px solid rgba(255,255,255,0.2); padding-top: 5px; }
+  .sub-row { display: flex; justify-content: space-between; margin: 2px 0; }
+
+  #next-button {
+    position: absolute; bottom: 8%; left: 50%; transform: translateX(-50%);
+    background: #FF4081; color: white; border: none; padding: 12px 40px;
+    border-radius: 50px; font-size: 18px; cursor: pointer;
+    box-shadow: 0 4px 15px rgba(0,0,0,0.4); z-index: 10000;
+    opacity: 0; transition: opacity 0.5s, transform 0.2s;
+    font-weight: bold; letter-spacing: 2px; pointer-events: auto;
+  }
+  #next-button:hover { background: #E91E63; transform: translateX(-50%) scale(1.05); }
+
+  #guide-text {
+    position: absolute; bottom: 15%; left: 50%; transform: translateX(-50%);
+    color: #00E676; font-size: 16px; background: rgba(0,0,0,0.8);
+    padding: 8px 24px; border-radius: 50px; z-index: 9999;
+    opacity: 0; transition: all 1s; border: 1px solid #00E676; letter-spacing: 2px;
+  }
+
+  /* --- 左侧五官按钮 --- */
+  #sidebar {
+    position: absolute; left: -100px; top: 50%; transform: translateY(-50%);
+    z-index: 9999; display: flex; flex-direction: column; gap: 15px;
+    transition: left 0.5s;
+  }
+  .btn {
+    width: 60px; height: 60px; border-radius: 50%;
+    background: rgba(30, 30, 30, 0.7); border: 1px solid rgba(255, 255, 255, 0.2);
+    color: white; font-size: 11px; cursor: pointer; transition: all 0.3s;
+    backdrop-filter: blur(5px);
+    display: flex; align-items: center; justify-content: center;
+    flex-direction: column; box-shadow: 0 4px 10px rgba(0,0,0,0.5);
+  }
+  .btn:hover { background: rgba(255, 255, 255, 0.9); transform: scale(1.1); }
+  .btn.active { background: #fff; color: #000; border-color: #fff; transform: scale(1.15); box-shadow: 0 0 15px rgba(255,255,255,0.5); }
+
+  /* --- 右侧面板通用样式 --- */
+  #right-panel {
+    position: absolute; top: 20px; right: -350px; 
+    width: 300px; height: calc(100vh - 40px);
+    background: rgba(255, 255, 255, 0.95); border-radius: 20px;
+    box-shadow: -10px 0 30px rgba(0,0,0,0.5);
+    z-index: 9998; padding: 20px; box-sizing: border-box;
+    transition: right 0.8s; 
+    color: #333; font-family: 'Helvetica Neue', Arial, sans-serif;
+  }
+  
+  /* --- 情绪分析页面的样式 --- */
+  #emotion-analysis-page { display: flex; flex-direction: column; gap: 15px; }
+  .panel-header { display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #000; padding-bottom: 10px; }
+  .panel-title { font-weight: bold; font-size: 16px; background: #ffc0cb; padding: 5px 12px; border-radius: 20px; border: 1px solid #000;}
+
+  .grid-section {
+    position: relative; width: 100%; aspect-ratio: 1/1;
+    border: 2px solid #000; margin-top: 10px;
+    background-image: linear-gradient(#ccc 1px, transparent 1px), linear-gradient(90deg, #ccc 1px, transparent 1px);
+    background-size: 16.66% 16.66%; background-color: #f9f9f9;
+  }
+  
+  @keyframes breathe {
+    0%, 100% { transform: translate(-50%, -50%) scale(1); }
+    50% { transform: translate(-50%, -50%) scale(1.1); }
+  }
+
+  .bubble-container {
+      position: absolute; text-align: center;
+      transform: translate(-50%, -50%);
+  }
+
+  .bubble {
+    border-radius: 50%; mix-blend-mode: multiply; 
+    display: flex; align-items: center; justify-content: center;
+    color: #fff; font-weight: bold; font-size: 10px; text-shadow: 0 0 2px rgba(0,0,0,0.5);
+    animation: breathe 4s infinite ease-in-out; cursor: default;
+    border: 1px solid rgba(0,0,0,0.1); margin: 0 auto;
+  }
+  .bubble-name { font-size: 9px; margin-top: 4px; line-height: 1.1; font-weight: bold; text-shadow: 0 0 1px rgba(255,255,255,0.5); }
+
+  .dial-section {
+    flex-grow: 1; border: 2px solid #000; border-radius: 20px;
+    position: relative; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; background: #fff; overflow: hidden;
+  }
+  .dial-face {
+    width: 140px; height: 140px; border-radius: 50%;
+    border: 2px solid #000; background: white;
+    position: relative; z-index: 1; display: flex; align-items: center; justify-content: center;
+  }
+  .dial-icon { width: 85%; height: 85%; object-fit: contain; }
+  .dial-label {
+    margin-top: 10px; font-size: 20px; font-weight: bold;
+    border-bottom: 2px solid #000; padding: 0 15px; z-index: 2; text-transform: uppercase;
+  }
+
+  /* --- 感官选择页面的样式 --- */
+  #sensory-select-page {
+    display: none; /* 默认隐藏 */
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    height: 100%;
+    text-align: center;
+    padding: 20px;
+  }
+
+  .sensory-title {
+    font-size: 18px;
+    font-weight: bold;
+    margin-bottom: 30px;
+    color: #4A148C;
+    line-height: 1.5;
+  }
+  
+  /* --- 感官按钮用于所有交互（选择感官和聊天回复）--- */
+  .sensory-btn {
+    width: 100%;
+    padding: 15px;
+    margin-bottom: 10px;
+    background: #4A148C; /* 深紫色 */
+    color: white;
+    border: none;
+    border-radius: 10px;
+    font-size: 16px;
+    font-weight: bold;
+    cursor: pointer;
+    transition: background 0.3s, transform 0.2s;
+  }
+  .sensory-btn:hover {
+    background: #6A1B9A;
+    transform: translateY(-2px);
+  }
+
+  /* --- 虚拟聊天框页面的样式 --- */
+  #chat-page {
+    display: none; /* 默认隐藏 */
+    flex-direction: column;
+    height: 100%;
+    background: #F4F4F4;
+    border-radius: 15px;
+    padding: 0;
+    box-sizing: border-box;
+  }
+
+  #chat-log {
+    flex-grow: 1;
+    overflow-y: auto;
+    margin-bottom: 10px;
+    padding: 10px;
+    font-size: 14px;
+    line-height: 1.5;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .chat-message {
+    padding: 8px 12px;
+    border-radius: 15px;
+    max-width: 85%;
+    word-wrap: break-word;
+  }
+
+  .chat-bot {
+    background: #E8F5E9; /* 浅绿色气泡 */
+    align-self: flex-start;
+    margin-right: auto;
+    border-bottom-left-radius: 0;
+  }
+
+  .chat-user {
+    background: #BBDEFB; /* 浅蓝色气泡 */
+    align-self: flex-end;
+    margin-left: auto;
+    text-align: right;
+    border-bottom-right-radius: 0;
+  }
+
+  #chat-input-area {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    padding: 0 10px 10px 10px;
+  }
+</style>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/p5.js/1.6.0/p5.min.js"></script>
+<script src="clmtrackr.js"></script>
+<script src="models/model_pca_20_svm.js"></script>
+</head>
+<body>
+
+<div id="start-screen">
+  <button id="start-btn" onclick="startDetection()">START DETECTION</button>
+</div>
+
+<div id="analysis-hud">
+  <div id="main-emotion-title">识别中...</div>
+  <div id="main-emotion-percent">0%</div>
+  <div class="sub-stats" id="hud-sub-stats">
+    </div>
+</div>
+
+<div id="guide-text"></div>
+<button id="next-button" onclick="handleNext()">NEXT</button>
+
+<div id="sidebar">
+  <button class="btn" onclick="setPart('FOREHEAD')">额头</button> 
+  <button class="btn" onclick="setPart('EYES')">眼睛</button>
+  <button class="btn" onclick="setPart('NOSE')">鼻子</button>
+  <button class="btn" onclick="setPart('MOUTH')">嘴巴</button>
+  <button class="btn" onclick="setPart('EARS')">耳朵</button>
+</div>
+
+<div id="right-panel">
+    
+    <div id="emotion-analysis-page">
+        <div class="panel-header">
+            <div class="panel-title">情绪分析表</div>
+            <div style="font-size:10px;">VISUAL REPORT</div>
+        </div>
+        <div class="grid-section" id="grid-container"></div>
+        <div class="dial-section">
+            <div class="dial-face">
+                <img id="dial-img" src="" class="dial-icon" alt="">
+            </div>
+            <div class="dial-pointer"></div>
+            <div class="dial-label" id="dial-text">NEUTRAL</div>
+        </div>
+    </div>
+
+    <div id="sensory-select-page">
+        </div>
+    
+    <div id="chat-page">
+        </div>
+
+</div>
+
+<script>
+let capture, tracker;
+let vidW = 640, vidH = 480;
+let pModel = window.pModel; 
+
+// 资源
+let assets = {}; 
+let maskAssets = {}; 
+let my3DModel; 
+let mixedColor;
+
+// 状态
+let appState = 'PRE_START'; // PRE_START, ANALYZING, LOCKED, VISUALIZING, INTERACTIVE, SENSORY_SELECT, CHAT
+let stateTimer = 0;
+const DETECTION_TIME = 3000; 
+let currentPart = null;
+let finalDominantEmotion = null; 
+let finalScores = [];
+
+// V11 新增：聊天状态追踪
+let currentDialogueState = null; 
+let currentSensory = null;
+
+// 情绪数据
+const EMOTIONS = [
+  { name: "暴怒", group: "red", file: "暴怒.png", groupIndex: 1, grid:{x:0, y:0}, color: "#FF3333", metrics: { mouth: 0.1, eye: 0.25, brow: 0.5, tilt: 0.05 } },
+  { name: "厌恶", group: "red", file: "厌恶.png", groupIndex: 1, grid:{x:2, y:0}, color: "#D32F2F", metrics: { mouth: 0.12, eye: 0.2, brow: 0.45, tilt: 0.06 } },
+  { name: "恐惧", group: "red", file: "恐惧.png", groupIndex: 1, grid:{x:0, y:2}, color: "#FF6666", metrics: { mouth: 0.08, eye: 0.15, brow: 0.4, tilt: 0.05 } },
+  { name: "疲劳", group: "red", file: "疲劳.png", groupIndex: 1, grid:{x:2, y:2}, color: "#B71C1C", metrics: { mouth: 0.04, eye: 0.1, brow: 0.35, tilt: 0.02 } },
+  { name: "欣喜", group: "yellow", file: "欣喜.png", groupIndex: 2, grid:{x:3, y:0}, color: "#FFD600", metrics: { mouth: 0.6, eye: 0.1, brow: 0.05, tilt: 0 } },
+  { name: "惊讶", group: "yellow", file: "惊讶.png", groupIndex: 2, grid:{x:5, y:0}, color: "#FFEB3B", metrics: { mouth: 0.6, eye: 0.7, brow: 0.6, tilt: 0.02 } },
+  { name: "警觉", group: "yellow", file: "警觉.png", groupIndex: 2, grid:{x:3, y:2}, color: "#FBC02D", metrics: { mouth: 0.5, eye: 0.3, brow: 0.2, tilt: 0.05 } },
+  { name: "好奇", group: "yellow", file: "好奇.png", groupIndex: 2, grid:{x:5, y:2}, color: "#FFEE58", metrics: { mouth: 0.25, eye: 0.2, brow: 0.15, tilt: 0.05 } },
+  { name: "宁静", group: "green", file: "宁静.png", groupIndex: 3, grid:{x:3, y:3}, color: "#00C853", metrics: { mouth: 0.2, eye: 0.05, brow: 0.02, tilt: 0 } },
+  { name: "认可", group: "green", file: "认可.png", groupIndex: 3, grid:{x:5, y:3}, color: "#69F0AE", metrics: { mouth: 0.2, eye: 0.1, brow: 0.05, tilt: 0 } },
+  { name: "钦佩", group: "green", file: "钦佩.png", groupIndex: 3, grid:{x:3, y:5}, color: "#B9F6CA", metrics: { mouth: 0.25, eye: 0.2, brow: 0.1, tilt: 0.05 } },
+  { name: "分心", group: "green", file: "分心.png", groupIndex: 3, grid:{x:5, y:5}, color: "#00E676", metrics: { mouth: 0.1, eye: 0.2, brow: 0.0, tilt: 0.1 } },
+  { name: "悲痛", group: "blue", file: "悲痛.png", groupIndex: 4, grid:{x:0, y:3}, color: "#2962FF", metrics: { mouth: 0.1, eye: 0.05, brow: 0.15, tilt: 0.1 } }, 
+  { name: "无聊", group: "blue", file: "无聊.png", groupIndex: 4, grid:{x:2, y:3}, color: "#448AFF", metrics: { mouth: 0.05, eye: 0.02, brow: 0.1, tilt: 0.12 } },
+  { name: "困惑", group: "blue", file: "困惑.png", groupIndex: 4, grid:{x:0, y:5}, color: "#2979FF", metrics: { mouth: 0.02, eye: 0.02, brow: 0.12, tilt: 0.15 } },
+  { name: "忧虑", group: "blue", file: "忧虑.png", groupIndex: 4, grid:{x:2, y:5}, color: "#82B1FF", metrics: { mouth: 0.08, eye: 0.03, brow: 0.18, tilt: 0.1 } }
+];
+
+let currentMetrics = { mouth: 0, eye: 0, brow: 0, tilt: 0 };
+let emotionScores = new Array(16).fill(0);
+
+// --- 五官贴合缩放配置 ---
+const PART_SCALES = {
+    'FOREHEAD': { index: 27, scale: 0.7 }, 'EYES': { index: 33, scale: 0.9 }, 'NOSE': { index: 62, scale: 0.8 }, 
+    'MOUTH': { index: 60, scale: 0.7 }, 'EARS': { index: 0, scale: 1.0 }
+};
+
+const PART_NAME_MAP = {
+    'FOREHEAD': '额', 'EYES': '眼', 'NOSE': '鼻', 'MOUTH': '嘴', 'EARS': '耳' 
+};
+
+// V11 新增：对话流程数据结构 (已修复 string literal 错误)
+const DIALOGUE_FLOWS = {
+    '视觉': {
+        'START': { ai: `欢迎开启 视觉 治愈之旅，在当下你有没有什么想要看到的视觉对象？如果没有想好，需要我来提供一些建议吗？`, buttons: [{ label: '好啊，我还没有想好', next: 'T1_Q' }, { label: '我有想看的对象', next: 'FINAL_ACTION' }] },
+        'T1_Q': { ai: `情绪不好的时候，试试这几个简单的小办法：1. 看看窗外的绿植或天上的云。2. 换到亮堂整洁的地方，或看好看风景照。3. 刷个短平快的小视频。你喜欢这些建议吗？现在身边有没有容易看到的绿植或者好看的图片呀？`, buttons: [{ label: '没有 (不喜欢)', next: 'T2_Q' }, { label: '没有 (喜欢)', next: 'T2_Q' }, { label: '有 (跳转最后对话)', next: 'FINAL_ACTION' }] },
+        'T2_Q': { ai: `那咱们换几个不用找外物、随手就能做的小办法，超简单：1. 抬头看看天花板或小斑点。2. 攥着小物件感受触感。3. 摊开手掌看手指纹路。你试试第一个看天花板或者小斑点的办法，会不会觉得稍微舒服一点呀？`, buttons: [{ label: '不喜欢/情绪一般', next: 'T3_Q' }, { label: '喜欢', next: 'FINAL_ACTION' }] },
+        'T3_Q': { ai: `那咱们换些更接地气、不挑喜好的小法子：1. 随便画圈圈、横线。2. 盯着家里的一个小物件看细节。3. 拉开窗帘或开暖灯，盯着亮光看。你手边有没有什么随手能拿到的小物件可以盯着看呀？`, buttons: [{ label: '有一些日常用品', next: 'FINAL_ACTION_START' }, { label: '没有', next: 'FINAL_ACTION_START' }] },
+        'FINAL_ACTION_START': { ai: `那太好啦，让我们开始做吧！就这么安安静静看你选择的对象半分钟...怎么样，是不是得到了改善？`, buttons: [{ label: '有', next: 'ENDING_IMPROVED' }, { label: '没有', next: 'ENDING_NO_IMPROVED' }] },
+        'FINAL_ACTION': { ai: `那太好啦，让我们开始做吧！就这么安安静静看你选择的对象半分钟...怎么样，是不是得到了改善？`, buttons: [{ label: '有', next: 'ENDING_IMPROVED' }, { label: '没有', next: 'ENDING_NO_IMPROVED' }] },
+    },
+    '听觉': {
+        'START': { ai: `欢迎开启 听觉 治愈之旅，在当下你有没有什么想要听到的声音？如果没有想好，需要我来提供一些建议吗？`, buttons: [{ label: '好啊，我还没有想好', next: 'T1_Q' }, { label: '我有想听的声音', next: 'FINAL_ACTION' }] },
+        'T1_Q': { ai: `试试这几个靠听觉就能放松的小办法：1. 听自己的呼吸声。2. 搜白噪音（雨声/风声）。3. 哼一段自己最熟悉的歌调。你喜欢这些建议吗？你现在方便找个能听到白噪音的地方吗？`, buttons: [{ label: '没有 (不喜欢)', next: 'T2_Q' }, { label: '没有 (喜欢)', next: 'T2_Q' }, { label: '有 (跳转最后对话)', next: 'FINAL_ACTION' }] },
+        'T2_Q': { ai: `那咱们就用身边现成的声音，不用找任何工具，超简单：1. 用手捂住耳朵，听心跳声。2. 轻轻搓搓双手或敲桌面。3. 小声地叹几口气。你愿意先试试捂住耳朵听心跳这个小动作吗？`, buttons: [{ label: '不喜欢/情绪一般', next: 'T3_Q' }, { label: '喜欢', next: 'FINAL_ACTION' }] },
+        'T3_Q': { ai: `那咱们就做最最简单、不用费一点劲的事，完全不用刻意操作：1. 安静坐着，听听窗外的细碎声音。2. 轻轻抿抿嘴，发出一点点“嗯——”的声音。3. 慢慢眨眨眼，听眨眼时的动静。你现在能听到窗外的一点点细碎声音吗？`, buttons: [{ label: '有一些', next: 'FINAL_ACTION_START' }, { label: '没有', next: 'FINAL_ACTION_START' }] },
+        'FINAL_ACTION_START': { ai: `那就好呀，不用刻意去“听”，就让那些声音轻轻飘在耳边就好。就这么安安静静待一会儿。怎么样，是不是得到了改善？`, buttons: [{ label: '有', next: 'ENDING_IMPROVED' }, { label: '没有', next: 'ENDING_NO_IMPROVED' }] },
+        'FINAL_ACTION': { ai: `那就好呀，让我们开始做吧！就这么安安静静感受声音半分钟，不用想别的，只专注听它的样子。怎么样，是不是得到了改善？`, buttons: [{ label: '有', next: 'ENDING_IMPROVED' }, { label: '没有', next: 'ENDING_NO_IMPROVED' }] },
+    },
+    '嗅觉': {
+        'START': { ai: `欢迎开启 嗅觉 治愈之旅，在当下你有没有什么想要闻到的气味？如果没有想好，需要我来提供一些建议吗？`, buttons: [{ label: '好啊，我还没有想好', next: 'T1_Q' }, { label: '我有想闻的气味', next: 'FINAL_ACTION' }] },
+        'T1_Q': { ai: `那咱们就用身边随手能找到的气味：1. 闻闻自己衣服上的味道。2. 要是有水果轻轻闻。你手边有没有苹果、橘子这类有淡淡果香的东西呀？`, buttons: [{ label: '没有', next: 'T2_Q' }, { label: '有', next: 'FINAL_ACTION' }] },
+        'T2_Q': { ai: `那咱们就用身上和身边现成的气味：1. 闻衣袖上的味道。2. 闻纸巾的干净味道。3. 呼气到手背上再闻。你愿意先试试闻衣袖的味道这个小事吗？`, buttons: [{ label: '不愿意', next: 'T3_Q' }, { label: '愿意', next: 'FINAL_ACTION' }] },
+        'T3_Q': { ai: `没关系呀，不喜欢就不做，咱们换个完全不用刻意闻、超轻松的法子：就轻轻坐好，让鼻子自然呼吸，把注意力放在鼻腔里的轻微感觉上。你试试会不会觉得心里稍微静一点呀？`, buttons: [{ label: '有', next: 'FINAL_ACTION_START' }, { label: '没有', next: 'FINAL_ACTION' }] },
+        'FINAL_ACTION_START': { ai: `真好呀，那就继续这样轻轻呼吸着～不用刻意加深呼吸，就保持这种自然的节奏，感受鼻腔里那一点点小变化就好。怎么样，有没有觉得稍微舒服些了？`, buttons: [{ label: '有', next: 'ENDING_IMPROVED' }, { label: '没有', next: 'ENDING_NO_IMPROVED' }] },
+        'FINAL_ACTION': { ai: `太好啦，让我们开始做吧！就这么安安静静感受气味半分钟，不用想别的，只专注闻它的样子。怎么样，有没有觉得稍微舒服些了？`, buttons: [{ label: '有', next: 'ENDING_IMPROVED' }, { label: '没有', next: 'ENDING_NO_IMPROVED' }] },
+    },
+    '味觉': {
+        'START': { ai: `欢迎开启 味觉 治愈之旅，在当下你有没有什么想要尝到的味道？如果没有想好，需要我来提供一些建议吗？`, buttons: [{ label: '好啊，我还没有想好', next: 'T1_Q' }, { label: '我有想尝的味道', next: 'FINAL_ACTION_SIMPLE' }] },
+        'T1_Q': { ai: `那咱们试试几款有层次味觉刺激的小食：1. 抹茶酸奶碗。2. 番茄乌梅串。3. 蒜香黄油吐司条。你手边有合适的食材吗？有没有哪一款喜欢想先试试呀？`, buttons: [{ label: '没有食材', next: 'T2_Q' }, { label: '有食材', next: 'FINAL_ACTION' }] },
+        'T2_Q': { ai: `你可以挑着来：1. 含一小块薄荷糖或柠檬片（刺激感官）。2. 喝一小口蜂蜜水（缓解烦躁）。3. 嚼一颗原味坚果（转移注意力）。这里有你喜欢的味道吗？`, buttons: [{ label: '没有', next: 'T3_Q' }, { label: '有', next: 'FINAL_ACTION_SIMPLE' }] },
+        'T3_Q': { ai: `那我来为你推荐一些最不用费劲儿，靠简单的味觉小刺激缓一缓：1. 抿一小口温水。2. 用指尖蘸一点点盐或糖放在舌尖。来尝试一下吧！`, buttons: [{ label: '好的', next: 'FINAL_ACTION_SIMPLE' }, { label: '不了', next: 'ENDING_NO_IMPROVED' }] },
+        'FINAL_ACTION': { ai: `真好呀～让我们开始做吧！把注意力放在味道上，就好好感受这一口的味道。做完之后，要不要和我说说身体有没有一点点不一样的感觉呀？`, buttons: [{ label: '有', next: 'ENDING_IMPROVED' }, { label: '没有', next: 'ENDING_NO_IMPROVED' }] },
+        'FINAL_ACTION_SIMPLE': { ai: `真好呀～选一个你当下最想试的就好，不用勉强自己～把注意力放在味道上，就好好感受这一口的味道。做完之后，要不要和我说说身体有没有一点点不一样的感觉呀？`, buttons: [{ label: '有', next: 'ENDING_IMPROVED' }, { label: '没有', next: 'ENDING_NO_IMPROVED' }] },
+    },
+    '触觉': {
+        'START': { ai: `欢迎开启 触觉 治愈之旅，在当下你有没有什么想要感受到的触觉对象？如果没有想好，需要我来提供一些建议吗？`, buttons: [{ label: '好啊，我还没有想好', next: 'T1_Q' }, { label: '我有想感受的对象', next: 'FINAL_ACTION' }] },
+        'T1_Q': { ai: `这些触觉方法会更有层次感：1. 颗粒按压游戏（大米/豆子）。2. 冷热交替触碰。3. 纹理探索（马克杯/钥匙）。你家里有没有者大米、豆子这类可以直接用的东西呀？`, buttons: [{ label: '没有', next: 'T2_Q' }, { label: '有', next: 'FINAL_ACTION' }] },
+        'T2_Q': { ai: `那我来给你提供一些超简单的小办法，不用准备东西，直接上手就能做：1. 揉一张纸巾。2. 用手掌轻轻贴在墙上或桌面上移动。3. 把脚稳稳踩在地面上。你可以先试试揉纸巾这个动作，会不会觉得手指上的触感能让你稍微静下心来呀？`, buttons: [{ label: '没有 (不舒服)', next: 'T3_Q' }, { label: '有 (舒服)', next: 'FINAL_ACTION' }] },
+        'T3_Q': { ai: `这里有几个更贴合日常、触感体验更丰富的小办法，随时能做：1. 抓起一把头发。2. 摩挲身边的衣物面料。快来试试吧？`, buttons: [{ label: '好的', next: 'FINAL_ACTION' }, { label: '不了', next: 'ENDING_NO_IMPROVED' }] },
+        'FINAL_ACTION': { ai: `太好了，能帮到你就好～这种不同触感的交替体验，本来就能帮大脑从低落的思绪里抽离出来。怎么样，是不是得到了改善？`, buttons: [{ label: '有', next: 'ENDING_IMPROVED' }, { label: '没有', next: 'ENDING_NO_IMPROVED' }] },
+    },
+    // 公共结尾状态
+    'ENDING_IMPROVED': { ai: `好的~很高兴能帮到你！那么要不要尝试一下别的感官呢？`, buttons: [{ label: '选择其他感官', next: 'SENSORY_SELECT' }, { label: '结束对话', next: 'END_APP' }] },
+    'ENDING_NO_IMPROVED': { ai: `没关系，这很正常。情绪改善需要循序渐进。要不要尝试一下别的感官来换个思路呢？`, buttons: [{ label: '选择其他感官', next: 'SENSORY_SELECT' }, { label: '结束对话', next: 'END_APP' }] },
+};
+
+
+function preload() {
+    try { my3DModel = loadModel('assets/my_model.obj', true); } catch(e) {}
+    
+    EMOTIONS.forEach(emo => {
+        try { assets[emo.name] = loadImage('assets/' + emo.file); } catch(e) {}
+    });
+    
+    // 加载面具资源 (assets/面具/xxx.png)
+    for (let i = 1; i <= 4; i++) {
+        let groupKey;
+        if (i === 1) groupKey = 'red';
+        else if (i === 2) groupKey = 'yellow';
+        else if (i === 3) groupKey = 'green';
+        else if (i === 4) groupKey = 'blue';
+
+        if (groupKey) {
+            maskAssets[groupKey] = {};
+            
+            Object.keys(PART_NAME_MAP).forEach(pKey => {
+                const chinesePrefix = PART_NAME_MAP[pKey]; 
+                const fileName = `${chinesePrefix}${i}.png`; 
+                
+                try {
+                    maskAssets[groupKey][pKey] = loadImage(`assets/面具/${fileName}`);
+                } catch(e) {
+                    console.error(`加载面具部件失败: assets/面具/${fileName}`, e);
+                }
+            });
+        }
+    }
+}
+
+function setup() {
+  let cnv = createCanvas(windowWidth, windowHeight, WEBGL);
+  cnv.elt.getContext('webgl', { preserveDrawingBuffer: true, willReadFrequently: true });
+
+  capture = createCapture(VIDEO);
+  capture.size(vidW, vidH);
+  capture.hide();
+
+  if (typeof pModel === 'undefined') { alert("Model Error"); return; }
+  tracker = new clm.tracker();
+  tracker.init(pModel); 
+  tracker.start(capture.elt);
+
+  mixedColor = color(200); 
+}
+
+function windowResized() { resizeCanvas(windowWidth, windowHeight); }
+
+// --- 流程控制 ---
+
+function startDetection() {
+    appState = 'ANALYZING';
+    stateTimer = millis();
+    document.getElementById('start-screen').style.opacity = 0;
+    setTimeout(() => { document.getElementById('start-screen').style.display = 'none'; }, 500);
+    document.getElementById('analysis-hud').style.opacity = 1;
+}
+
+function handleNext() {
+    if (appState === 'LOCKED') {
+        // LOCKED -> VISUALIZING (显示右侧面板)
+        appState = 'VISUALIZING';
+        let result = calculatePercentages();
+        renderRightPanel(result.dominant, result.allScores, result.top3);
+        
+        document.getElementById('right-panel').style.right = '20px';
+        document.getElementById('emotion-analysis-page').style.display = 'flex';
+        document.getElementById('sensory-select-page').style.display = 'none';
+        document.getElementById('chat-page').style.display = 'none';
+        
+        document.getElementById('next-button').innerText = '选择五官 (NEXT)';
+        document.getElementById('guide-text').innerHTML = "情绪可视化已生成。点击 NEXT 进行五官调优。";
+        document.getElementById('guide-text').style.opacity = 1;
+        
+    } else if (appState === 'VISUALIZING') {
+        // VISUALIZING -> INTERACTIVE (显示左侧五官按钮)
+        appState = 'INTERACTIVE';
+        document.getElementById('sidebar').style.left = '20px';
+        
+        document.getElementById('next-button').style.opacity = 1; 
+        document.getElementById('next-button').style.pointerEvents = 'auto';
+        document.getElementById('next-button').innerText = '选择感官对话 (NEXT)'; 
+        
+        currentPart = 'FOREHEAD'; 
+        // 确保额头按钮是激活的
+        let firstBtn = document.querySelector('#sidebar .btn');
+        if (firstBtn) firstBtn.classList.add('active');
+        document.getElementById('guide-text').innerHTML = `请选择左侧部位生成元素。默认：<span style="color:${finalDominantEmotion.color}">${finalDominantEmotion.group.toUpperCase()}</span> 额头`;
+        
+    } else if (appState === 'INTERACTIVE') {
+        // INTERACTIVE -> SENSORY_SELECT (显示感官选择面板)
+        appState = 'SENSORY_SELECT';
+        document.getElementById('sidebar').style.left = '-100px'; 
+        document.getElementById('next-button').style.opacity = 0;
+        document.getElementById('next-button').style.pointerEvents = 'none';
+        document.getElementById('guide-text').style.opacity = 0;
+        
+        renderSensoryPanel(); 
+    }
+}
+
+function setPart(part) {
+  currentPart = part;
+  if (finalDominantEmotion) {
+    let partName = {'FOREHEAD': '额头', 'EYES': '眼睛', 'NOSE': '鼻子', 'MOUTH': '嘴巴', 'EARS': '耳朵'}[part];
+    document.getElementById('guide-text').innerHTML = `正在生成: <span style="color:${finalDominantEmotion.color}">${finalDominantEmotion.group.toUpperCase()}</span> ${partName}`;
+  }
+  
+  let btns = document.querySelectorAll('.btn');
+  btns.forEach(b => b.classList.remove('active'));
+  event.currentTarget.classList.add('active');
+}
+
+// --- V11 聊天系统函数 ---
+
+function renderSensoryPanel() {
+    const page = document.getElementById('sensory-select-page');
+    document.getElementById('emotion-analysis-page').style.display = 'none';
+    document.getElementById('chat-page').style.display = 'none';
+    page.style.display = 'flex';
+    
+    let html = `
+        <div class="sensory-title">请选择按钮点击，开启情绪改善对话。</div>
+        <button class="sensory-btn" onclick="startSensoryDialogue('触觉')">触觉</button>
+        <button class="sensory-btn" onclick="startSensoryDialogue('视觉')">视觉</button>
+        <button class="sensory-btn" onclick="startSensoryDialogue('嗅觉')">嗅觉</button>
+        <button class="sensory-btn" onclick="startSensoryDialogue('味觉')">味觉</button>
+        <button class="sensory-btn" onclick="startSensoryDialogue('听觉')">听觉</button>
+    `;
+    page.innerHTML = html;
+}
+
+function renderChatPanel() {
+    const chatPage = document.getElementById('chat-page');
+    let html = `
+        <div class="sensory-title" style="margin-bottom: 10px; padding-top: 20px; color: #4A148C;">
+            情绪对话：${currentSensory} 优化
+        </div>
+        <div id="chat-log">
+            </div>
+        <div id="chat-input-area">
+            </div>
+    `;
+    chatPage.innerHTML = html;
+}
+
+function startSensoryDialogue(sensory) {
+    appState = 'CHAT';
+    currentSensory = sensory;
+    currentDialogueState = 'START';
+    
+    document.getElementById('sensory-select-page').style.display = 'none';
+    document.getElementById('chat-page').style.display = 'flex';
+    
+    renderChatPanel(); 
+    
+    const initialMessage = `你好！我是你的情绪优化助手。你目前的主导情绪是 <span style="color:${finalDominantEmotion.color}; font-weight:bold;">${finalDominantEmotion.name}</span>。我们已根据它生成了你的五官元素。欢迎开启 ${sensory} 治愈之旅！`;
+    displayMessage('bot', initialMessage);
+    
+    setTimeout(() => {
+        advanceDialogue(currentSensory, 'START');
+    }, 1500);
+}
+
+function handleUserResponse(userResponse, nextStateKey) {
+    displayMessage('user', userResponse);
+
+    currentDialogueState = nextStateKey;
+    
+    if (nextStateKey === 'SENSORY_SELECT') {
+        appState = 'SENSORY_SELECT';
+        document.getElementById('chat-page').style.display = 'none';
+        renderSensoryPanel();
+        return;
+    } else if (nextStateKey === 'END_APP') {
+        displayMessage('bot', '很高兴能为您服务！祝您心情愉快！', false);
+        document.getElementById('chat-input-area').innerHTML = '<div style="text-align:center; color:#999; padding: 10px;">对话结束</div>';
+        return;
+    }
+    
+    setTimeout(() => {
+        advanceDialogue(currentSensory, currentDialogueState);
+    }, 1000);
+}
+
+function displayMessage(sender, text) {
+    const log = document.getElementById('chat-log');
+    const msgDiv = document.createElement('div');
+    msgDiv.className = `chat-message chat-${sender}`;
+    msgDiv.innerHTML = text;
+    log.appendChild(msgDiv);
+    log.scrollTop = log.scrollHeight;
+}
+
+function advanceDialogue(sensory, stateKey) {
+    // 流程结构优先检查特定的感官流程，然后检查通用的结束状态
+    const flow = DIALOGUE_FLOWS[sensory] && DIALOGUE_FLOWS[sensory][stateKey] 
+                 ? DIALOGUE_FLOWS[sensory][stateKey] 
+                 : DIALOGUE_FLOWS[stateKey]; 
+    
+    if (!flow) {
+        displayMessage('bot', '抱歉，对话流程出错，请尝试重新选择感官。', false);
+        return;
+    }
+
+    // 1. 显示AI消息
+    displayMessage('bot', flow.ai);
+
+    // 2. 生成用户按钮
+    const inputArea = document.getElementById('chat-input-area');
+    inputArea.innerHTML = '';
+    
+    flow.buttons.forEach(btn => {
+        const btnElem = document.createElement('button');
+        btnElem.className = 'sensory-btn';
+        btnElem.setAttribute('onclick', `handleUserResponse('${btn.label}', '${btn.next}')`);
+        btnElem.innerText = btn.label;
+        inputArea.appendChild(btnElem);
+    });
+}
+
+
+// --- P5.js 绘制函数 ---
+
+function draw() {
+  background(0); noStroke();
+  if (capture.width === 0) return;
+
+  // 1. 视频
+  push(); noLights(); translate(0, 0, -500); scale(-1, 1);
+  texture(capture); plane(width * 1.5, height * 1.5); pop();
+
+  // 2. 追踪
+  let positions = tracker.getCurrentPosition();
+  
+  if (positions.length > 0) {
+    
+    calculateCurrentMetrics(positions);
+    matchEmotions();
+    let result = calculatePercentages(); 
+    
+    let r = 0, g = 0, b = 0;
+    result.top3.forEach(item => {
+        let c = color(item.color);
+        r += red(c) * (item.percent / 100);
+        g += green(c) * (item.percent / 100);
+        b += blue(c) * (item.percent / 100);
+    });
+    mixedColor = lerpColor(mixedColor, color(r, g, b), 0.2); 
+
+    // --- 状态分支 ---
+    
+    if (appState === 'PRE_START' || appState === 'ANALYZING' || appState === 'LOCKED' || appState === 'VISUALIZING') {
+        // 预启动/分析/锁定/可视化阶段：显示 3D 模型 (要求在五官调优前保留)
+        draw3DJewelry(positions, mixedColor);
+        if (appState === 'ANALYZING') {
+             updateHUD(result.top3); 
+             if (millis() - stateTimer > DETECTION_TIME) {
+                 finalDominantEmotion = result.dominant;
+                 finalScores = result.allScores; 
+                 appState = 'LOCKED';
+                 document.getElementById('analysis-hud').style.opacity = 0;
+                 document.getElementById('next-button').style.opacity = 1;
+                 document.getElementById('next-button').innerText = '查看分析 (NEXT)';
+                 document.getElementById('guide-text').style.opacity = 1;
+                 document.getElementById('guide-text').innerHTML = `检测完成。主导情绪：<span style="color:${finalDominantEmotion.color}">${finalDominantEmotion.name}</span>`;
+             }
+        }
+    }
+    else if ((appState === 'INTERACTIVE' || appState === 'SENSORY_SELECT' || appState === 'CHAT') && currentPart && finalDominantEmotion) {
+        // INTERACTIVE/SENSORY/CHAT 阶段：隐藏 3D 模型，只显示五官面具和元素
+        push(); translate(-width/2, -height/2);
+        drawMaskPart(positions, finalDominantEmotion.group, currentPart);
+        drawGroupElements(positions, finalDominantEmotion);
+        pop();
+    }
+  } 
+  else if (appState === 'PRE_START' || appState === 'ANALYZING') {
+      document.getElementById('main-emotion-title').innerText = "人脸未识别";
+      document.getElementById('main-emotion-percent').innerText = "0%";
+      document.getElementById('hud-sub-stats').innerHTML = "";
+  }
+}
+
+// 绘制 3D 首饰 (仅在 INTERACTIVE 之前使用)
+function draw3DJewelry(pos, col) {
+  let noseX = map(pos[62][0], 0, vidW, width, 0); 
+  let noseY = map(pos[62][1], 0, vidH, 0, height);
+  let faceW = dist(map(pos[0][0],0,vidW,width,0), 0, map(pos[14][0],0,vidW,width,0), 0);
+  
+  push();
+  ambientLight(150); pointLight(255, 255, 255, width/2, height/2, 500);
+  translate(noseX - width/2, noseY - height/2, 0); 
+  
+  rotateY(map(pos[0][0] - pos[14][0], -150, 150, -0.3, 0.3)); 
+  rotateX(map(pos[41][1] - pos[33][1], -10, 50, 0.3, -0.3));
+
+  scale(faceW / 140 * 0.7); 
+  
+  emissiveMaterial(col); specularMaterial(255); shininess(20);
+
+  if (my3DModel) { rotateX(PI); model(my3DModel); } 
+  else { torus(60, 3); }
+  pop();
+}
+
+function drawMaskPart(pos, group, part) {
+    let img = maskAssets[group] ? maskAssets[group][part] : null; 
+    
+    if (!img) return;
+
+    let config = PART_SCALES[part];
+    let targetPos = getScreenPos(pos, config.index);
+
+    let left = getScreenPos(pos, 0);
+    let right = getScreenPos(pos, 14);
+    let faceW_screen = dist(left.x, left.y, right.x, right.y); 
+
+    let baseScale = faceW_screen / 300; 
+    let drawW = img.width * baseScale * config.scale; 
+    let drawH = img.height * baseScale * config.scale;
+
+    imageMode(CENTER);
+    push();
+    translate(targetPos.x, targetPos.y); 
+    
+    let faceAngle = atan2(pos[14][1] - pos[0][1], pos[14][0] - pos[0][0]);
+    rotate(faceAngle + PI); 
+
+    image(img, 0, 0, drawW, drawH); 
+    pop();
+}
+
+function drawGroupElements(pos, domEmo) {
+  let targetGroup = domEmo.group;
+  let groupImages = EMOTIONS.filter(e => e.group === targetGroup).slice(0, 3); 
+  let targetPos = getTargetFeaturePosition(pos);
+  let t = frameCount * 0.02;
+
+  for (let i = 0; i < 3; i++) {
+      let emoObj = groupImages[i];
+      let img = assets[emoObj.name]; 
+      if (!img) continue;
+
+      push();
+      let angle = (TWO_PI / 3) * i + t * 0.5;
+      let radius = 30 + sin(t * 1.5 + i) * 5; 
+      translate(targetPos.x + cos(angle)*radius, targetPos.y + sin(angle)*radius);
+      
+      let scaleAnim = 1.0 + sin(t * 2 + i) * 0.15; 
+      scale(scaleAnim * 0.06); 
+      
+      rotate(sin(t * 0.5 + i) * 0.1); 
+      imageMode(CENTER);
+      image(img, 0, 0); 
+      pop();
+  }
+}
+
+function getTargetFeaturePosition(pos) {
+    let targetIdx = PART_SCALES[currentPart].index;
+    return getScreenPos(pos, targetIdx);
+}
+
+function getScreenPos(pos, idx) {
+    let x = map(pos[idx][0], 0, vidW, width, 0); 
+    let y = map(pos[idx][1], 0, vidH, 0, height);
+    return createVector(x, y);
+}
+
+// --- 计算与 UI 更新 (保持不变) ---
+
+function calculatePercentages() {
+    let temp = emotionScores.map((score, index) => { return { score: score, ...EMOTIONS[index] }; });
+    let sorted = [...temp].sort((a, b) => b.score - a.score);
+    let top3 = sorted.slice(0, 3);
+    let total = top3.reduce((s, i) => s + i.score, 0) || 1;
+    
+    top3[0].percent = Math.round((top3[0].score / total) * 100);
+    top3[1].percent = Math.round((top3[1].score / total) * 100);
+    let top12sum = top3[0].percent + top3[1].percent;
+    top3[2].percent = constrain(100 - top12sum, 0, 100);
+
+    temp.forEach(item => {
+        let match = top3.find(t => t.name === item.name);
+        item.percent = match ? match.percent : 0;
+    });
+    return { dominant: top3[0], top3: top3, allScores: temp };
+}
+
+function updateHUD(top3) {
+    let dom = top3[0];
+    document.getElementById('main-emotion-title').innerText = dom.name;
+    document.getElementById('main-emotion-title').style.color = dom.color;
+    document.getElementById('main-emotion-percent').innerText = top3[0].percent + "%";
+    
+    let html = '';
+    for(let i=1; i<3; i++) {
+        if(top3[i] && top3[i].score > 0) { 
+             html += `<div class="sub-row"><span>${top3[i].name}</span><span style="color:${top3[i].color}">${top3[i].percent}%</span></div>`;
+        }
+    }
+    document.getElementById('hud-sub-stats').innerHTML = html;
+}
+
+function renderRightPanel(dom, allScores, top3) {
+    const grid = document.getElementById('grid-container');
+    grid.innerHTML = ''; 
+    allScores.forEach((item, index) => {
+        if (item.percent < 5 && item.score < 0.05) return; 
+        
+        let container = document.createElement('div');
+        container.className = 'bubble-container';
+        container.style.left = ((item.grid.x / 6 * 100) + 8) + '%';
+        container.style.top = ((item.grid.y / 6 * 100) + 8) + '%';
+
+        let bubble = document.createElement('div');
+        bubble.className = 'bubble';
+        
+        let size = map(item.score, 0, 1, 30, 100);
+        
+        bubble.style.width = size + 'px'; 
+        bubble.style.height = size + 'px';
+        bubble.style.backgroundColor = item.color;
+        bubble.style.opacity = 0.8;
+        
+        let displayPercent = top3.find(t => t.name === item.name) ? top3.find(t => t.name === item.name).percent : 0;
+        
+        bubble.innerText = displayPercent + '%';
+
+        let name = document.createElement('div');
+        name.className = 'bubble-name';
+        name.innerText = item.name;
+        name.style.color = item.color;
+
+        container.appendChild(bubble);
+        container.appendChild(name);
+        grid.appendChild(container);
+    });
+    
+    // Dial Section Update
+    document.getElementById('dial-img').src = 'assets/' + dom.file; 
+    document.getElementById('dial-text').innerText = dom.name;
+    document.getElementById('dial-text').style.color = dom.color;
+}
+
+function calculateCurrentMetrics(pos) {
+  let faceH = dist(pos[7][0], pos[7][1], pos[33][0], pos[33][1]) || 1;
+  let mouthH = dist(pos[60][0], pos[60][1], pos[57][0], pos[57][1]);
+  currentMetrics.mouth = constrain(mouthH / faceH, 0, 1);
+  let eyeToNose = dist(pos[27][0], pos[27][1], pos[62][0], pos[62][1]); 
+  currentMetrics.eye = constrain((eyeToNose / faceH) - 0.2, 0, 1); 
+  let browDist = dist(pos[24][0], pos[24][1], pos[27][0], pos[27][1]);
+  currentMetrics.brow = constrain((browDist / faceH) - 0.1, 0, 1);
+  let angle = abs(atan2(pos[7][0] - pos[33][0], pos[7][1] - pos[33][1])); 
+  currentMetrics.tilt = constrain(angle, 0, 0.5);
+}
+
+function matchEmotions() {
+  for (let i = 0; i < EMOTIONS.length; i++) {
+    let t = EMOTIONS[i].metrics;
+    let d = sqrt(
+        sq(currentMetrics.mouth - t.mouth) * 2.5 + 
+        sq(currentMetrics.eye - t.eye) * 1.5 +      
+        sq(currentMetrics.brow - t.brow) * 2.0 +    
+        sq(currentMetrics.tilt - t.tilt)
+    );
+    emotionScores[i] = 1 / (1 + d * 8); 
+  }
+}
+</script>
+</body>
+</html>
